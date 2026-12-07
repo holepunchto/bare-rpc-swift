@@ -160,7 +160,7 @@ private let cancel = RPCRemoteError(message: "Gave up", code: "GAVE_UP", errno: 
 
     #expect(try await waitUntil { returned.value == 3 })
     let stream = try #require(streams.value.first)
-    try await stream.write(Data([1]))
+    await #expect(throws: cancel) { try await stream.write(Data([1])) }
     #expect(await stream.isEnded)
     await rpc.event(9)
     #expect(try await waitUntil { !peer.sentRequests.isEmpty })

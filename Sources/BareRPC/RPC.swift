@@ -498,8 +498,8 @@ public actor RPC {
   func registerResponseStream(_ stream: OutgoingStream, _ frame: Data, for request: IncomingRequest)
     async
   {
-    if let failureError {
-      await stream.abort(failureError)
+    if let error = failureError ?? request.cancellationError {
+      await stream.abort(error)
       return
     }
     guard isUnanswered(request) else {
@@ -611,7 +611,7 @@ public actor RPC {
     await incomingStreams.removeValue(forKey: StreamKey(id: msg.id, mask: StreamFlag.request))?
       .abort(msg.error)
     await outgoingStreams.removeValue(forKey: StreamKey(id: msg.id, mask: StreamFlag.response))?
-      .drop()
+      .abort(msg.error)
     // The body fails first, so that a handler that reads it sees the error of
     // the peer rather than its cancellation.
     task?.cancel()

@@ -475,18 +475,22 @@ import Testing
   @Test func aStreamReplyToAPlainRequestFailsItAndReleasesThePeer() async throws {
     let pair = RPCPair()
     let serverStream = Locked<OutgoingStream?>(nil)
-    let released = Locked(false)
+    let released = Locked<Error?>(nil)
     pair.serverSide.onRequest = { req in
       guard req.command == 1 else { return try await req.reply(Data([2])) }
       let stream = try await req.createResponseStream()
       serverStream.value = stream
-      try await stream.write(Data([1]))
-      released.value = true
+      do {
+        try await stream.write(Data([1]))
+      } catch {
+        released.value = error
+      }
     }
 
     await #expect(throws: RPCError.unexpectedStream) { try await pair.client.request(1) }
 
-    #expect(try await waitUntil { released.value })
+    #expect(try await waitUntil { released.value != nil })
+    #expect(released.value as? RPCError == .streamClosed)
     #expect(await serverStream.value?.isEnded == true)
     #expect(try await pair.client.request(2) == Data([2]))
   }
@@ -569,8 +573,26 @@ import Testing
 
     await serverStream.value!.destroy()
 
-    try await writing.value
+    await #expect(throws: RPCError.streamClosed) { try await writing.value }
     #expect(try await waitUntil { await outgoing.isEnded })
+  }
+
+  @Test func peerDestroyWithAnErrorFailsLaterWrites() async throws {
+    let pair = RPCPair()
+    let serverStream = Locked<IncomingStream?>(nil)
+    let error = RPCRemoteError(message: "Enough", code: "ENOUGH")
+
+    pair.serverSide.onRequest = { req in
+      serverStream.value = try await req.createRequestStream()
+    }
+
+    let outgoing = try await pair.client.createRequestStream(command: 1)
+    #expect(try await waitUntil { serverStream.value != nil })
+
+    await serverStream.value!.destroy(error: error)
+
+    #expect(try await waitUntil { await outgoing.isEnded })
+    await #expect(throws: error) { try await outgoing.write(Data([1])) }
   }
 
   @Test func pauseAndResumeRoundTrip() async throws {

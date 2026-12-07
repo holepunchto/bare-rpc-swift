@@ -48,4 +48,7 @@ public enum RPCError: Error, Sendable, Equatable {
   /// The peer did not answer the request within its timeout. The request is
   /// cancelled.
   case timeout
+  /// The outgoing stream was destroyed, or the peer stopped reading it, so
+  /// the data could not be written.
+  case streamClosed
 }

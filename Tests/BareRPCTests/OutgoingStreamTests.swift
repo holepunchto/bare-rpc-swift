@@ -90,12 +90,27 @@ import Testing
     #expect(f.sent.count == countAfterEnd)
   }
 
-  @Test func writeAfterDestroyIsNoop() async throws {
+  @Test func writeAfterDestroyThrows() async throws {
     let f = await acknowledged(Fixture())
     await f.stream.destroy()
     let countAfterDestroy = f.sent.count
-    try await f.stream.write(Data([1, 2, 3]))
+    await #expect(throws: RPCError.streamClosed) { try await f.stream.write(Data([1, 2, 3])) }
     #expect(f.sent.count == countAfterDestroy)
+  }
+
+  @Test func writeAfterDestroyWithAnErrorThrowsIt() async throws {
+    let f = await acknowledged(Fixture())
+    let error = RPCRemoteError(message: "Nope", code: "NOPE")
+    await f.stream.destroy(error: error)
+    await #expect(throws: error) { try await f.stream.write(Data([1])) }
+  }
+
+  @Test func writeAfterEndIsDropped() async throws {
+    let f = await acknowledged(Fixture())
+    await f.stream.end()
+    let countAfterEnd = f.sent.count
+    try await f.stream.write(Data([1]))
+    #expect(f.sent.count == countAfterEnd)
   }
 
   @Test func endAfterDestroyIsNoop() async throws {

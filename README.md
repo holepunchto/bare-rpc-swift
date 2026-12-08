@@ -100,7 +100,7 @@ for try await chunk in incoming {
 }
 ```
 
-A stream only carries data once both ends have opened it, so `write(_:)` and `end()` wait until the peer has opened its end. The handler opens the body when it calls `createRequestStream()`. If the peer answers before it opens the body, the body is not sent, and later writes are dropped. A write after `end()` or `destroy(error:)` is also dropped.
+A stream only carries data once both ends have opened it, so `write(_:)` and `end()` wait until the peer has opened its end. The handler opens the body when it calls `createRequestStream()`. If the peer answers before it opens the body, the body is not sent. A write after `end()` is dropped. A write once the stream is closed in any other way throws, so that a writer knows to stop: the error that the stream was destroyed with, by either side, or else `RPCError.streamClosed`.
 
 An `IncomingStream` asks the peer to pause once it buffers `highWaterMark` bytes, which is 16 KiB, and to resume once fewer bytes than that are buffered. While the peer has paused an `OutgoingStream`, `write(_:)` waits. If the peer keeps sending anyway, an incoming stream holds at most `maxBufferedBytes`, 16 MiB by default, before the session fails with `RPCError.streamOverflow`.
 
@@ -118,7 +118,7 @@ Reading an `IncomingStream` is cancellable too. If the task that waits for the n
 let reply = try await rpc.request(1, data: Data("ping".utf8), timeout: 5)
 ```
 
-On the answering side, a cancel of the peer cancels the task of the handler, so `Task.isCancelled`, `Task.checkCancellation()` and cancellable calls such as `Task.sleep` see it. `cancellationError` holds the `message`, `code` and `errno` that the peer cancelled with, with the code `CANCELLED` or `TIMEOUT` when the peer is another bare-rpc. The streams of the request end as if the peer had destroyed them with that error: reading the body throws it, and writes to the reply stream are dropped. Answering the request sends nothing:
+On the answering side, a cancel of the peer cancels the task of the handler, so `Task.isCancelled`, `Task.checkCancellation()` and cancellable calls such as `Task.sleep` see it. `cancellationError` holds the `message`, `code` and `errno` that the peer cancelled with, with the code `CANCELLED` or `TIMEOUT` when the peer is another bare-rpc. The streams of the request end as if the peer had destroyed them with that error: reading the body throws it, and so do writes to the reply stream. Answering the request sends nothing:
 
 ```swift
 router.on(request: 1) { request in

@@ -5,8 +5,8 @@ public actor OutgoingStream {
   /// The id of the request that the stream belongs to.
   public nonisolated let requestId: UInt
   nonisolated let mask: UInt
-  /// Whether the stream has been ended or destroyed, after which writes are
-  /// dropped. Once the session has ended, writes throw its error instead.
+  /// Whether the stream has been ended or destroyed. Writes after ``end()``
+  /// are dropped, and writes after anything else throw.
   public var isEnded: Bool {
     if case .open = phase { return false }
     return true
@@ -43,8 +43,10 @@ public actor OutgoingStream {
   /// Writes `data` to the peer, once the peer has opened the stream and has
   /// not paused it.
   ///
-  /// - Throws: The error that ended the session, if it ended before the data
-  ///   was sent. A write after ``end()`` or ``destroy(error:)`` is dropped.
+  /// - Throws: If the stream was closed before the data was sent, other than
+  ///   by ``end()``, after which the write is dropped: the error that ended the
+  ///   session, the error of ``destroy(error:)``, the error that the peer
+  ///   destroyed its end with, or else ``RPCError/streamClosed``.
   public func write(_ data: Data) async throws {
     switch phase {
     case .open: break
@@ -85,7 +87,7 @@ public actor OutgoingStream {
 
   func destroy(error: RPCRemoteError?, waiting: Bool) async {
     guard !isClosed else { return }
-    close(failure: nil)
+    close(failure: error ?? RPCError.streamClosed)
     await rpc?.send(
       Messages.encodeStream(
         id: requestId, flags: mask | StreamFlag.close | (error == nil ? 0 : StreamFlag.error),
@@ -110,7 +112,7 @@ public actor OutgoingStream {
   // dropped its end.
   func drop() {
     guard !isClosed else { return }
-    close(failure: nil)
+    close(failure: RPCError.streamClosed)
   }
 
   private func close(failure: Error?) {
